@@ -136,6 +136,60 @@ ${T('请根据自己的实际投入和结果记录；计划不代表执行或收
   download(lines.join('\n'),'ai-for-money-cost-record.txt');
  });
  document.addEventListener('languagechange',()=>{if(projects.length)render();updateCost();});
+ document.querySelectorAll('[data-copy]').forEach(btn=>btn.addEventListener('click',()=>{
+  const val=btn.dataset.copy;
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(val).then(()=>toast(T('已复制'))).catch(()=>toast(val));
+  else toast(val);
+ }));
+ document.querySelectorAll('[data-qr]').forEach(btn=>btn.addEventListener('click',()=>{
+  const box=$('#qr-'+btn.dataset.qr);if(!box)return;
+  box.hidden=!box.hidden;
+  btn.textContent=T(box.hidden?'显示收款码':'收起收款码');
+ }));
+ const cbForm=$('#checkout-builder-form');
+ if(cbForm)cbForm.addEventListener('submit',e=>{
+  e.preventDefault();
+  const title=$('#cb-title').value.trim(),price=$('#cb-price').value.trim(),pay=$('#cb-pay').value.trim(),delivery=$('#cb-delivery').value.trim();
+  if(!title||!price||!pay||!delivery)return;
+  const html=`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{margin:0;background:#f7f8fa;color:#202b2c;font:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:40px 20px}main{max-width:560px;margin:auto;background:#fff;border:1px solid #dce2e8;border-radius:8px;padding:32px}h1{margin:0 0 8px;font-size:24px}.price{font-size:28px;font-weight:700;color:#24523f;margin:12px 0 24px}.box{background:#eef2f3;padding:16px;border-radius:6px;margin:14px 0;font-size:14px;line-height:1.7}strong{display:block;font-size:12px;color:#68737f;margin-bottom:4px}</style></head><body><main><h1>${esc(title)}</h1><p class="price">${esc(price)}</p><div class="box"><strong>${esc(T('收款方式'))}</strong>${esc(pay)}</div><div class="box"><strong>${esc(T('交付说明'))}</strong>${esc(delivery)}</div></main></body></html>`;
+  download(html,'checkout.html');
+  toast(T('已生成独立收款交付页'));
+ });
+ const unlockForm=$('#unlock-form');
+ if(unlockForm)unlockForm.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const out=$('#unlock-result');out.hidden=false;out.className='unlock-result';out.textContent=T('正在核验链上交易…');
+  try{
+   const res=await fetch('/api/unlock',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({productId:$('#unlock-product').value,chain:$('#unlock-chain').value,txHash:$('#unlock-tx').value.trim()})});
+   const data=await res.json();
+   if(data.ok&&data.verified){
+    out.className='unlock-result ok';
+    out.innerHTML=`<strong>${esc(data.product)}</strong> · ${esc(data.chain)} (${esc(data.asset)})<br>${esc(data.note)} <a href="${esc(data.deliveryUrl)}" target="_blank" rel="noopener noreferrer">${esc(T('立即领取交付物 ↗'))}</a>`;
+   }else{
+    out.className='unlock-result err';
+    out.textContent=data.error||T('核验未通过，请确认链名称与交易哈希。');
+   }
+  }catch{out.className='unlock-result err';out.textContent=T('网络请求失败，请稍后重试。');}
+ });
+ async function loadRadar(){
+  const list=$('#radar-list');if(!list)return;
+  list.innerHTML=`<p class="small muted">${esc(T('正在扫描实时付费悬赏…'))}</p>`;
+  try{
+   const res=await fetch('/api/radar');const data=await res.json();
+   if(!data.items?.length){list.innerHTML=`<p class="small muted">${esc(T('暂无可用悬赏数据，请稍后刷新。'))}</p>`;return;}
+   window._afmRadarItems=data.items;
+   list.innerHTML=data.items.slice(0,6).map((item,idx)=>`<article class="radar-item"><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a><div class="radar-meta"><span>${esc(item.repo)}</span><span>${esc(item.labels.join(' · ')||'bounty')}</span></div><div class="radar-actions"><button type="button" class="text-button" data-pitch="${idx}">${esc(T('复制接单方案'))}</button><a class="text-button" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(T('去接单 ↗'))}</a></div></article>`).join('');
+  }catch{list.innerHTML=`<p class="small muted">${esc(T('悬赏雷达暂不可用，请稍后重试。'))}</p>`;}
+ }
+ $('#radar-list')?.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-pitch]');if(!btn)return;
+  const item=(window._afmRadarItems||[])[Number(btn.dataset.pitch)];if(!item)return;
+  const pitch=`Hi team, I'd like to take on "${item.title}" (${item.repo}).\n\nPlan:\n1. Reproduce & scope edge cases with clean unit tests.\n2. Implement minimal, production-ready PR within 24-48h.\n3. Verify all checks pass.\n\nPortfolio: https://aiformoney.fun\nSettlement: https://psyverse.fun/payment (or gewenbo.eth on Base/Arbitrum)`;
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(pitch).then(()=>toast(T('已复制接单方案')));
+  else toast(T('已复制接单方案'));
+ });
+ $('#refresh-radar')?.addEventListener('click',loadRadar);
+ loadRadar();
  fetch('/recipes.json').then(r=>{if(!r.ok)throw Error('recipes');return r.json();}).then(data=>{
   projects=data;const priority=['bounty-hunter-fleet','gumroad-xianyu-vending','languo-short-drama'];projects.sort((a,b)=>(priority.includes(a.id)?priority.indexOf(a.id):99)-(priority.includes(b.id)?priority.indexOf(b.id):99));restore();render();
  }).catch(()=>{$('#result-count').textContent='资料暂时未能加载';$('#project-list').innerHTML='<p>请刷新重试，或通过页脚 GitHub 链接读取项目资料。</p>';});
