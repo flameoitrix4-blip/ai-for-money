@@ -10,27 +10,31 @@ async function fetchBounties(fetchImpl = fetch) {
 
   for (const q of queries) {
     const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=8`;
-    const res = await fetchImpl(url, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "ai-for-money-radar/1.0",
-      },
-    });
-    if (!res.ok) continue;
-    const data = await res.json();
-    for (const issue of data.items || []) {
-      if (seen.has(issue.html_url)) continue;
-      seen.add(issue.html_url);
-      const repoMatch = String(issue.repository_url || "").match(/repos\/([^/]+\/[^/]+)$/);
-      items.push({
-        id: issue.id,
-        title: issue.title,
-        url: issue.html_url,
-        repo: repoMatch ? repoMatch[1] : "",
-        labels: (issue.labels || []).map((l) => l.name).slice(0, 4),
-        comments: issue.comments || 0,
-        updatedAt: issue.updated_at,
+    try {
+      const res = await fetchImpl(url, {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "ai-for-money-radar/1.0",
+        },
       });
+      if (!res.ok) continue;
+      const data = await res.json();
+      for (const issue of data.items || []) {
+        if (seen.has(issue.html_url)) continue;
+        seen.add(issue.html_url);
+        const repoMatch = String(issue.repository_url || "").match(/repos\/([^\/]+\/[^\/]+)$/);
+        items.push({
+          id: issue.id,
+          title: issue.title,
+          url: issue.html_url,
+          repo: repoMatch ? repoMatch[1] : "",
+          labels: (issue.labels || []).map((l) => l.name || String(l)).slice(0, 4),
+          comments: issue.comments || 0,
+          updatedAt: issue.updated_at,
+        });
+      }
+    } catch {
+      // ignore network errors per query
     }
   }
 
